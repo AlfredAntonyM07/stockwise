@@ -1,0 +1,300 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "StockWise API",
+    "version": "1.0.0",
+    "description": "StockWise REST API backed by MySQL. Persistent storage requires the Phase 3 schema, seed, and Phase 4 backend migration."
+  },
+  "servers": [{ "url": "http://localhost:4000/api/v1" }],
+  "tags": [
+    { "name": "Authentication" },
+    { "name": "Users" },
+    { "name": "Products" },
+    { "name": "Inventory" },
+    { "name": "Suppliers" },
+    { "name": "Purchase Orders" },
+    { "name": "Warehouses" },
+    { "name": "Sales Orders" },
+    { "name": "Reports" },
+    { "name": "Notifications" },
+    { "name": "Settings" }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": ["Authentication"],
+        "summary": "Check API health",
+        "responses": { "200": { "description": "API is available" } }
+      }
+    },
+    "/openapi.json": {
+      "get": {
+        "tags": ["Authentication"],
+        "summary": "Retrieve this OpenAPI document",
+        "responses": { "200": { "description": "OpenAPI document" } }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Sign in and receive a JWT access token",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LoginRequest" } } } },
+        "responses": {
+          "200": { "description": "Authenticated" },
+          "400": { "description": "Invalid request" },
+          "401": { "description": "Invalid credentials" },
+          "429": { "description": "Too many login attempts" }
+        }
+      }
+    },
+    "/auth/me": {
+      "get": {
+        "tags": ["Authentication"],
+        "summary": "Get the current user",
+        "security": [{ "BearerAuth": [] }],
+        "responses": { "200": { "description": "Current user" }, "401": { "description": "Authentication required" } }
+      }
+    },
+    "/auth/change-password": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Change the current user's password",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ChangePasswordRequest" } } } },
+        "responses": { "200": { "description": "Password changed; previous tokens are revoked" }, "400": { "description": "Current password or new password is invalid" } }
+      }
+    },
+    "/users": {
+      "get": { "tags": ["Users"], "summary": "List users (Admin)", "security": [{ "BearerAuth": [] }], "responses": { "200": { "description": "Users without password hashes" }, "403": { "description": "Admin role required" } } },
+      "post": {
+        "tags": ["Users"], "summary": "Create a user (Admin)", "security": [{ "BearerAuth": [] }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CreateUserRequest" } } } },
+        "responses": { "201": { "description": "User created" }, "400": { "description": "Validation failed" }, "409": { "description": "Email already exists" } }
+      }
+    },
+    "/users/{id}": {
+      "parameters": [{ "$ref": "#/components/parameters/Id" }],
+      "get": { "tags": ["Users"], "summary": "Get a user (Admin)", "security": [{ "BearerAuth": [] }], "responses": { "200": { "description": "User record" }, "404": { "description": "User not found" } } },
+      "patch": { "tags": ["Users"], "summary": "Update user role, status, name, or email (Admin)", "security": [{ "BearerAuth": [] }], "responses": { "200": { "description": "Updated user" }, "409": { "description": "Conflict, such as removing the last active admin" } } },
+      "delete": { "tags": ["Users"], "summary": "Delete a user (Admin)", "security": [{ "BearerAuth": [] }], "responses": { "204": { "description": "Deleted" }, "409": { "description": "Cannot delete the last active admin" } } }
+    },
+    "/products": {
+      "get": { "tags": ["Products"], "summary": "List, search, filter, sort, and paginate products", "security": [{ "BearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/Search" }, { "$ref": "#/components/parameters/Page" }, { "$ref": "#/components/parameters/Limit" }, { "name": "category", "in": "query", "schema": { "type": "string" } }, { "name": "stockStatus", "in": "query", "schema": { "type": "string", "enum": ["In stock", "Low stock", "Out of stock"] } }, { "name": "sortBy", "in": "query", "schema": { "type": "string" } }, { "name": "sortOrder", "in": "query", "schema": { "type": "string", "enum": ["asc", "desc"] } }], "responses": { "200": { "description": "Product page" } } },
+      "post": { "tags": ["Products"], "summary": "Create a product (Admin or Manager)", "security": [{ "BearerAuth": [] }], "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ProductInput" } } } }, "responses": { "201": { "description": "Product created" }, "409": { "description": "SKU already exists" } } }
+    },
+    "/products/{id}": {
+      "parameters": [{ "$ref": "#/components/parameters/Id" }],
+      "get": { "tags": ["Products"], "summary": "Get a product", "security": [{ "BearerAuth": [] }], "responses": { "200": { "description": "Product record" }, "404": { "description": "Product not found" } } },
+      "patch": { "tags": ["Products"], "summary": "Update a product (Admin or Manager)", "security": [{ "BearerAuth": [] }], "responses": { "200": { "description": "Updated product" }, "400": { "description": "Validation failed" } } },
+      "delete": { "tags": ["Products"], "summary": "Delete an unused product (Admin)", "security": [{ "BearerAuth": [] }], "responses": { "204": { "description": "Deleted" }, "409": { "description": "Product is referenced by sales" } } }
+    },
+    "/inventory": {
+      "get": { "tags": ["Inventory"], "summary": "List inventory records", "security": [{ "BearerAuth": [] }], "responses": { "200": { "description": "Inventory page" } } }
+    },
+    "/inventory/low-stock": {
+      "get": { "tags": ["Inventory"], "summary": "List products at or below reorder level", "security": [{ "BearerAuth": [] }], "responses": { "200": { "description": "Low and out-of-stock products" } } }
+    },
+    "/inventory/movements": {
+      "get": { "tags": ["Inventory"], "summary": "List stock movements", "security": [{ "BearerAuth": [] }], "responses": { "200": { "description": "Stock movement page" } } }
+    },
+    "/inventory/movements/{id}": {
+      "parameters": [{ "$ref": "#/components/parameters/Id" }],
+      "get": { "tags": ["Inventory"], "summary": "Get a stock movement", "security": [{ "BearerAuth": [] }], "responses": { "200": { "description": "Movement record" } } }
+    },
+    "/inventory/adjustments": {
+      "post": { "tags": ["Inventory"], "summary": "Adjust stock (Admin, Manager, or Staff)", "security": [{ "BearerAuth": [] }], "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StockAdjustment" } } } }, "responses": { "201": { "description": "Updated product and recorded movement" }, "409": { "description": "Insufficient stock" } } }
+    },
+    "/inventory/reorder-alerts/{productId}": {
+      "parameters": [{ "name": "productId", "in": "path", "required": true, "schema": { "type": "integer" } }],
+      "post": { "tags": ["Inventory"], "summary": "Create a reorder notification (Admin or Manager)", "security": [{ "BearerAuth": [] }], "responses": { "201": { "description": "Notification created" }, "409": { "description": "Reorder is not required" } } }
+    },
+    "/suppliers": {
+      "get": { "tags": ["Suppliers"], "summary": "List, search, sort, and paginate suppliers", "security": [{ "BearerAuth": [] }], "responses": { "200": { "description": "Supplier page" } } },
+      "post": { "tags": ["Suppliers"], "summary": "Create a supplier (Admin or Manager)", "security": [{ "BearerAuth": [] }], "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SupplierInput" } } } }, "responses": { "201": { "description": "Supplier created" }, "409": { "description": "Supplier email already exists" } } }
+    },
+    "/suppliers/{id}": {
+      "parameters": [{ "$ref": "#/components/parameters/Id" }],
+      "get": { "tags": ["Suppliers"], "summary": "Get a supplier", "security": [{ "BearerAuth": [] }], "responses": { "200": { "description": "Supplier record" } } },
+      "patch": { "tags": ["Suppliers"], "summary": "Update a supplier (Admin or Manager)", "security": [{ "BearerAuth": [] }], "responses": { "200": { "description": "Updated supplier" } } },
+      "delete": { "tags": ["Suppliers"], "summary": "Delete an unused supplier (Admin)", "security": [{ "BearerAuth": [] }], "responses": { "204": { "description": "Deleted" }, "409": { "description": "Supplier is referenced by a purchase order" } } }
+    },
+    "/purchase-orders": {
+      "get": { "tags": ["Purchase Orders"], "summary": "List, search, sort, and paginate purchase orders", "security": [{ "BearerAuth": [] }], "responses": { "200": { "description": "Purchase order page" } } },
+      "post": { "tags": ["Purchase Orders"], "summary": "Create a purchase order (Admin or Manager)", "security": [{ "BearerAuth": [] }], "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PurchaseOrderInput" } } } }, "responses": { "201": { "description": "Purchase order created" }, "400": { "description": "Invalid supplier or date" } } }
+    },
+    "/purchase-orders/{id}": {
+      "parameters": [{ "$ref": "#/components/parameters/Id" }],
+      "get": { "tags": ["Purchase Orders"], "summary": "Get a purchase order", "security": [{ "BearerAuth": [] }], "responses": { "200": { "description": "Purchase order record" } } },
+      "patch": { "tags": ["Purchase Orders"], "summary": "Edit a draft purchase order (Admin or Manager)", "security": [{ "BearerAuth": [] }], "responses": { "200": { "description": "Updated draft" }, "409": { "description": "Order is not a draft" } } },
+      "delete": { "tags": ["Purchase Orders"], "summary": "Delete a draft purchase order (Admin)", "security": [{ "BearerAuth": [] }], "responses": { "204": { "description": "Deleted" } } }
+    },
+    "/purchase-orders/{id}/status": {
+      "parameters": [{ "$ref": "#/components/parameters/Id" }],
+      "patch": { "tags": ["Purchase Orders"], "summary": "Advance a purchase order through its workflow (Admin or Manager)", "security": [{ "BearerAuth": [] }], "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["status"], "properties": { "status": { "type": "string", "enum": ["Draft", "Pending", "Approved", "Ordered", "Received", "Cancelled"] } } } } }, "responses": { "200": { "description": "Updated order" }, "409": { "description": "Invalid status transition" } } }
+      }
+    },
+    "/warehouses": {
+      "get": { "tags": ["Warehouses"], "summary": "List warehouses", "security": [{ "BearerAuth": [] }], "responses": { "200": { "description": "Warehouse page" } } },
+      "post": { "tags": ["Warehouses"], "summary": "Create a warehouse (Admin or Manager)", "security": [{ "BearerAuth": [] }], "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/WarehouseInput" } } } }, "responses": { "201": { "description": "Warehouse created" }, "409": { "description": "Name or code already exists" } } }
+    },
+    "/warehouses/{id}": {
+      "parameters": [{ "$ref": "#/components/parameters/Id" }],
+      "get": { "tags": ["Warehouses"], "summary": "Get a warehouse", "security": [{ "BearerAuth": [] }], "responses": { "200": { "description": "Warehouse record" } } },
+      "patch": { "tags": ["Warehouses"], "summary": "Update warehouse details (Admin or Manager)", "security": [{ "BearerAuth": [] }], "responses": { "200": { "description": "Updated warehouse" }, "409": { "description": "Capacity is below current usage" } } },
+      "delete": { "tags": ["Warehouses"], "summary": "Delete an unallocated warehouse (Admin)", "security": [{ "BearerAuth": [] }], "responses": { "204": { "description": "Deleted" }, "409": { "description": "Warehouse still has allocated products" } } }
+    },
+    "/warehouses/{id}/allocations": {
+      "parameters": [{ "$ref": "#/components/parameters/Id" }],
+      "get": { "tags": ["Warehouses"], "summary": "List products allocated to a warehouse", "security": [{ "BearerAuth": [] }], "responses": { "200": { "description": "Warehouse product allocation" } } }
+    },
+    "/sales-orders": {
+      "get": { "tags": ["Sales Orders"], "summary": "List customer orders", "security": [{ "BearerAuth": [] }], "responses": { "200": { "description": "Sales order page" } } },
+      "post": { "tags": ["Sales Orders"], "summary": "Create an order and reserve stock (any authenticated role)", "security": [{ "BearerAuth": [] }], "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SalesOrderInput" } } } }, "responses": { "201": { "description": "Order created and inventory decremented" }, "409": { "description": "Insufficient stock" } } }
+    },
+    "/sales-orders/{id}": {
+      "parameters": [{ "$ref": "#/components/parameters/Id" }],
+      "get": { "tags": ["Sales Orders"], "summary": "Get a customer order", "security": [{ "BearerAuth": [] }], "responses": { "200": { "description": "Sales order record" } } },
+      "delete": { "tags": ["Sales Orders"], "summary": "Delete a cancelled order (Admin)", "security": [{ "BearerAuth": [] }], "responses": { "204": { "description": "Deleted" } } }
+    },
+    "/sales-orders/{id}/status": {
+      "parameters": [{ "$ref": "#/components/parameters/Id" }],
+      "patch": { "tags": ["Sales Orders"], "summary": "Update order status; cancellation restores reserved stock", "security": [{ "BearerAuth": [] }], "responses": { "200": { "description": "Updated order" }, "409": { "description": "Invalid status transition" } } }
+    },
+    "/reports/dashboard": {
+      "get": { "tags": ["Reports"], "summary": "Dashboard KPIs and summary chart data", "security": [{ "BearerAuth": [] }], "responses": { "200": { "description": "Current business summary" } } }
+    },
+    "/reports/inventory-valuation": {
+      "get": { "tags": ["Reports"], "summary": "Inventory value by product", "security": [{ "BearerAuth": [] }], "responses": { "200": { "description": "Inventory valuation report" } } }
+    },
+    "/reports/stock-movement": {
+      "get": { "tags": ["Reports"], "summary": "Stock movement report with optional from and to dates", "security": [{ "BearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/From" }, { "$ref": "#/components/parameters/To" }], "responses": { "200": { "description": "Movement report" } } }
+    },
+    "/reports/product-performance": {
+      "get": { "tags": ["Reports"], "summary": "Product units sold and revenue", "security": [{ "BearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/From" }, { "$ref": "#/components/parameters/To" }], "responses": { "200": { "description": "Product performance report" } } }
+    },
+    "/reports/supplier-performance": {
+      "get": { "tags": ["Reports"], "summary": "Supplier purchase activity and received-order rate", "security": [{ "BearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/From" }, { "$ref": "#/components/parameters/To" }], "responses": { "200": { "description": "Supplier performance report" } } }
+    },
+    "/reports/sales-trends": {
+      "get": { "tags": ["Reports"], "summary": "Monthly sales totals and revenue", "security": [{ "BearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/From" }, { "$ref": "#/components/parameters/To" }], "responses": { "200": { "description": "Sales trend report" } } }
+    },
+    "/notifications": {
+      "get": { "tags": ["Notifications"], "summary": "List notifications for the current user", "security": [{ "BearerAuth": [] }], "parameters": [{ "name": "unread", "in": "query", "schema": { "type": "boolean" } }, { "name": "kind", "in": "query", "schema": { "type": "string" } }], "responses": { "200": { "description": "Notifications with per-user read state" } } }
+    },
+    "/notifications/read-all": {
+      "patch": { "tags": ["Notifications"], "summary": "Mark all notifications as read for the current user", "security": [{ "BearerAuth": [] }], "responses": { "200": { "description": "Read state updated" } } }
+    },
+    "/notifications/{id}/read": {
+      "parameters": [{ "$ref": "#/components/parameters/Id" }],
+      "patch": { "tags": ["Notifications"], "summary": "Mark one notification as read", "security": [{ "BearerAuth": [] }], "responses": { "200": { "description": "Updated notification" } } }
+    },
+    "/settings": {
+      "get": {
+        "tags": ["Settings"],
+        "summary": "Get the current user's profile, preferences, and business settings",
+        "security": [{ "BearerAuth": [] }],
+        "responses": { "200": { "description": "Settings in {data:{settings:{profile,preferences,business}}} shape" } }
+      },
+      "patch": {
+        "tags": ["Settings"],
+        "summary": "Update the current user's profile and preferences, and business identity (Admin or Manager)",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SettingsUpdate" } } } },
+        "responses": {
+          "200": { "description": "Updated settings in {data:{settings:{profile,preferences,business}}} shape" },
+          "400": { "description": "Invalid settings or unknown default warehouse" },
+          "403": { "description": "Only Admins and Managers may change business identity" },
+          "409": { "description": "Email address is already in use" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "BearerAuth": { "type": "http", "scheme": "bearer", "bearerFormat": "JWT" }
+    },
+    "parameters": {
+      "Id": { "name": "id", "in": "path", "required": true, "schema": { "type": "integer", "minimum": 1 } },
+      "Search": { "name": "search", "in": "query", "schema": { "type": "string", "maxLength": 120 } },
+      "Page": { "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 1, "default": 1 } },
+      "Limit": { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 50 } },
+      "From": { "name": "from", "in": "query", "schema": { "type": "string", "format": "date" } },
+      "To": { "name": "to", "in": "query", "schema": { "type": "string", "format": "date" } }
+    },
+    "schemas": {
+      "LoginRequest": { "type": "object", "required": ["email", "password"], "properties": { "email": { "type": "string", "format": "email" }, "password": { "type": "string", "format": "password" } } },
+      "ChangePasswordRequest": { "type": "object", "required": ["currentPassword", "newPassword"], "properties": { "currentPassword": { "type": "string", "format": "password" }, "newPassword": { "type": "string", "format": "password", "minLength": 12 } } },
+      "CreateUserRequest": { "type": "object", "required": ["email", "fullName", "password"], "properties": { "email": { "type": "string", "format": "email" }, "fullName": { "type": "string", "minLength": 2 }, "password": { "type": "string", "format": "password", "minLength": 12 }, "role": { "type": "string", "enum": ["Admin", "Manager", "Staff"] }, "active": { "type": "boolean" } } },
+      "ProductInput": { "type": "object", "required": ["name", "sku", "category", "warehouse", "quantity", "reorderLevel", "price"], "properties": { "name": { "type": "string" }, "sku": { "type": "string" }, "category": { "type": "string" }, "warehouse": { "type": "string" }, "quantity": { "type": "integer", "minimum": 0 }, "reorderLevel": { "type": "integer", "minimum": 0 }, "price": { "type": "number", "minimum": 0 } } },
+      "StockAdjustment": { "type": "object", "required": ["productId", "delta", "reason"], "properties": { "productId": { "type": "integer" }, "delta": { "type": "integer", "not": { "enum": [0] } }, "reason": { "type": "string", "minLength": 3 } } },
+      "SupplierInput": { "type": "object", "required": ["name", "contact", "email", "phone", "location", "status"], "properties": { "name": { "type": "string" }, "contact": { "type": "string" }, "email": { "type": "string", "format": "email" }, "phone": { "type": "string" }, "location": { "type": "string" }, "products": { "type": "integer", "minimum": 0, "default": 0, "description": "Accepted for compatibility and ignored; response count is derived from supplier_products." }, "status": { "type": "string", "enum": ["Active", "On hold"] } } },
+      "PurchaseOrderInput": {
+        "type": "object",
+        "required": ["supplier", "orderDate", "expected"],
+        "oneOf": [
+          { "required": ["items", "total"] },
+          { "required": ["lineItems"], "properties": { "lineItems": { "minItems": 1 } } }
+        ],
+        "properties": {
+          "supplier": { "type": "string" },
+          "orderDate": { "type": "string", "format": "date" },
+          "expected": { "type": "string", "format": "date" },
+          "items": { "type": "integer", "minimum": 1 },
+          "total": { "type": "number", "minimum": 0 },
+          "lineItems": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["productId", "warehouseId", "quantity", "unitCost"],
+              "properties": {
+                "productId": { "type": "integer", "minimum": 1 },
+                "warehouseId": { "type": "integer", "minimum": 1 },
+                "quantity": { "type": "integer", "minimum": 1 },
+                "unitCost": { "type": "number", "minimum": 0 }
+              }
+            }
+          },
+          "status": { "type": "string", "enum": ["Draft", "Pending", "Approved", "Ordered", "Received", "Cancelled"] }
+        }
+      },
+      "WarehouseInput": { "type": "object", "required": ["name", "code", "location", "capacity", "manager"], "properties": { "name": { "type": "string" }, "code": { "type": "string" }, "location": { "type": "string" }, "capacity": { "type": "integer", "minimum": 1 }, "manager": { "type": "string" } } },
+      "SalesOrderInput": { "type": "object", "required": ["customer", "items"], "properties": { "customer": { "type": "string" }, "date": { "type": "string", "format": "date" }, "items": { "type": "array", "items": { "type": "object", "required": ["productId", "quantity"], "properties": { "productId": { "type": "integer" }, "quantity": { "type": "integer", "minimum": 1 } } } } } },
+      "SettingsUpdate": {
+        "type": "object",
+        "properties": {
+          "profile": {
+            "type": "object",
+            "properties": {
+              "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+              "email": { "type": "string", "format": "email", "maxLength": 254 }
+            }
+          },
+          "preferences": {
+            "type": "object",
+            "properties": {
+              "defaultWarehouse": { "type": "string", "maxLength": 120 },
+              "language": { "type": "string", "enum": ["en-US", "en-GB"] },
+              "timezone": { "type": "string", "maxLength": 64 },
+              "dateFormat": { "type": "string", "enum": ["MM/DD/YYYY", "DD/MM/YYYY", "YYYY-MM-DD"] },
+              "lowStock": { "type": "boolean" },
+              "orderUpdates": { "type": "boolean" },
+              "deliveryDelays": { "type": "boolean" },
+              "weeklyDigest": { "type": "boolean" }
+            }
+          },
+          "business": {
+            "type": "object",
+            "description": "Business identity fields may only be changed by Admins and Managers.",
+            "properties": {
+              "name": { "type": "string", "maxLength": 160 },
+              "industry": { "type": "string", "maxLength": 80 },
+              "email": { "type": "string", "format": "email", "maxLength": 254 },
+              "country": { "type": "string", "maxLength": 80 },
+              "currency": { "type": "string", "enum": ["USD", "EUR", "GBP"] }
+            }
+          }
+        }
+      }
+    }
+  }
+}
